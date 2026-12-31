@@ -1,0 +1,4 @@
+node_modules/
+wiyren-data/
+.env*
+*.log

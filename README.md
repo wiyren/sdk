@@ -1,0 +1,103 @@
+# WIYREN SDK
+
+The decision layer for onchain agents.
+
+A personalized neural model for your onchain agent. It learns what the user approves, then determines when the agent can act and when it requires confirmation.
+
+> **Experimental.** The code has not been audited and must not be used to control real funds. WIYREN determines only when to ask. It does not detect scams or protect funds.
+
+## Start
+
+Needs Node 18 or newer. There are no dependencies, and the SDK makes no network requests. It is not on npm.
+
+```sh
+git clone https://github.com/wiyren/sdk.git
+cd sdk
+npm test
+npm run example
+```
+
+To use it in a project, install it from the folder: `npm install ../sdk`.
+
+```js
+import { createWiyren } from 'wiyren';
+
+const wiyren = createWiyren();
+const run = wiyren.wrap(agent.run, {
+  user: 'user-123',
+  limits: {
+    maxUsd: 500, // one action at or above this always asks
+    maxAutoUsdPerDay: 1000, // the most that can run without asking per day
+  },
+  ask: action => showApproveButton(action), // must return true or false
+});
+
+await run({ type: 'send', to: '0x…', amountUsd: 40, feeUsd: 0.01 });
+```
+
+If the owner declines, `run` throws `Declined`, or returns the result of `onDecline`.
+
+## What you pass
+
+| Field | Needed | Notes |
+|---|---|---|
+| `type` | Yes | For example `send`, `swap` or `approve`. Without it, the action always asks. The model can tell 6 approved types apart per user, and any type after that always asks |
+| `amountUsd` | Yes | Not needed when `unlimited` is true |
+| `to`, `app`, `token` | When there is one | WIYREN works out what is new from what this owner approved before |
+| `tokenAgeDays`, `feeUsd`, `slippagePct` | When known | A missing fee or slippage counts as 0, so pass them when you can |
+
+Both limits are required. `maxAutoUsdPerDay: 0` means every action with an amount asks.
+
+Use `describe` if your function takes different arguments. The time comes from the clock. Set `timeZone` to the owner's zone.
+
+## When it always asks
+
+These rules are fixed. The model cannot change them.
+
+- The first 20 answers, and any action type with fewer than 3 approvals
+- `amountUsd` at or above `limits.maxUsd`
+- When the automatic total of the UTC day would pass `limits.maxAutoUsdPerDay`. Actions the user approves do not count
+- Unlimited approvals: `unlimited: true`, or an `amount` of `max`, `unlimited` or 2^96 - 1 and above. Very large token amounts can therefore ask too
+- Over 5,000 USD, a fee over 12 USD or slippage over 5%, because the model cannot tell larger values apart
+- Any error, missing amount or unreadable model file
+- Whenever the model is less than 95% sure, plus a random 5% of the actions it is sure about
+- When one of the 3 most similar past actions of the same type was declined
+- After it was sure and the owner declined, until it gets 5 answers in a row right for that action type
+
+## What runs is what was approved
+
+WIYREN copies the arguments when `run` is called. The user sees that copy, and that copy runs. Later changes to your object have no effect, and your function gets the copy, not the original. Functions and class instances, such as a wallet client, are passed through as they are, so keep amounts and addresses in plain objects.
+
+WIYREN does not read the transaction itself. It trusts the type, amount and address your agent reports. If those are wrong, the limits do not help, so build the action from the same data you sign.
+
+## How it learns
+
+A new version trains in the background. The old and new versions both guess before the owner answers. After 10 answers, the new one takes over if it matched more. If a version gets clearly worse, WIYREN returns to the previous one, or goes back to asking.
+
+It learns only from real answers, never from its own automatic actions. An owner who approves without reading will teach it bad habits.
+
+The model has 14 inputs: 8 about the action and 6 for its type.
+
+## For the owner
+
+`pause(user)`, `resume(user)`, `status(user)`, `wrong(user, id)` for an automatic action that should have asked (the id comes from `onAuto`), `forget(user)` to delete everything, and `exportModel(user)`.
+
+## Use a model that was trained elsewhere
+
+`importModel(user, model)` brings in a model that the same user trained in another agent. It has `id`, `version`, `slots`, `layers`, `examples` and, if the user agrees, `contacts`. It starts as a version under test. The first 20 answers, 3 approvals per type, the 10-action trial and the limits of this agent all still apply. Contacts are used only when they are given.
+
+`exportAnswers(user)` returns only the answers given in this agent.
+
+A newer version is tested again while the current one stays in use. An older version is refused. `status(user).imported` shows `testing`, `passed`, `failed` or `stopped`.
+
+## Data
+
+Answers and approved addresses stay in `./wiyren-data` on your machine, one file per user. Nothing is sent to WIYREN. Run one process per folder, or pass your own `storage` with `get`, `set` and `delete`, and handle each user in one process at a time.
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
+
+## License
+
+[Apache 2.0](LICENSE)

@@ -1,0 +1,19 @@
+{
+  "name": "wiyren",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The decision layer for onchain agents. A personalized model that determines when an agent can act and when it requires confirmation.",
+  "type": "module",
+  "exports": "./src/index.mjs",
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test test/wiyren.test.mjs test/import.test.mjs",
+    "example": "node examples/simulated-agent.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "Apache-2.0"
+}
