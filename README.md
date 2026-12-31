@@ -56,6 +56,7 @@ These rules are fixed. The model cannot change them.
 
 - The first 20 answers, and any action type with fewer than 3 approvals
 - `amountUsd` at or above `limits.maxUsd`
+- An amount above the largest one the user has approved for that action type
 - When the automatic total of the UTC day would pass `limits.maxAutoUsdPerDay`. Actions the user approves do not count
 - Unlimited approvals: `unlimited: true`, or an `amount` of `max`, `unlimited` or 2^96 - 1 and above. Very large token amounts can therefore ask too
 - Over 5,000 USD, a fee over 12 USD or slippage over 5%, because the model cannot tell larger values apart
@@ -72,7 +73,7 @@ WIYREN does not read the transaction itself. It trusts the type, amount and addr
 
 ## How it learns
 
-A new version trains in the background. The old and new versions both guess before the owner answers. After 10 answers, the new one takes over if it matched more. If a version gets clearly worse, WIYREN returns to the previous one, or goes back to asking.
+A new version trains in the background. The old and new versions both guess before the owner answers. The first version must get at least 8 of 10 answers right before it is used. A later version replaces the current one only if it got more of the same 10 answers right. If a version gets clearly worse, WIYREN returns to the previous one, or goes back to asking.
 
 It learns only from real answers, never from its own automatic actions. An owner who approves without reading will teach it bad habits.
 
