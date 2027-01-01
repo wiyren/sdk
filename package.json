@@ -9,7 +9,7 @@
     "src"
   ],
   "scripts": {
-    "test": "node --test test/wiyren.test.mjs test/import.test.mjs",
+    "test": "node --test test/wiyren.test.mjs test/import.test.mjs test/rules.test.mjs",
     "example": "node examples/simulated-agent.mjs"
   },
   "engines": {

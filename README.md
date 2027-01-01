@@ -54,16 +54,18 @@ Use `describe` if your function takes different arguments. The time comes from t
 
 These rules are fixed. The model cannot change them.
 
-- The first 20 answers, and any action type with fewer than 3 approvals
+- The first 20 answers, and any action type with fewer than 3 approvals. Imported answers count, but at least 6 answers and 1 approval per type must come from this agent
 - `amountUsd` at or above `limits.maxUsd`
-- An amount above the largest one the user has approved for that action type
+- When fewer than 2 approved actions of that type were at least as large and as unfamiliar (address, app and token age)
 - When the automatic total of the UTC day would pass `limits.maxAutoUsdPerDay`. Actions the user approves do not count
 - Unlimited token approvals: `unlimited: true`, or an `amount` of `max`, `unlimited` or 2^96 - 1 and above. Very large token amounts can therefore ask too
 - Over 5,000 USD, a fee over 12 USD or slippage over 5%, because the model cannot tell larger values apart
 - Any error, missing amount or unreadable model file
-- Whenever the model is less than 95% sure, plus a random 5% of the actions it is sure about
-- When one of the 3 most similar past actions of the same type was declined
-- After it was sure and the owner declined, until it gets 5 answers in a row right for that action type
+- When the model is less than 95% sure, unless the exception below applies: at least 3 equally or more risky actions of that type were approved. Also a random 5% of the actions that could run
+- When one of the 3 most similar past actions of the same type was declined, with the same exception
+- After the owner declined an action that would have run automatically, until the model gets 5 answers in a row right for that action type
+
+"Equally or more risky" compares every input. The exception never applies to a new address, a new app or a token younger than about 18 days. It also needs a model that predicts approval, and at most 1 declined action per 6 of those approvals that was equally or less risky.
 
 ## What runs is what was approved
 
@@ -85,7 +87,7 @@ The model has 14 inputs: 8 about the action and 6 for its type.
 
 ## Use a model that was trained elsewhere
 
-`importModel(user, model)` brings in a model that the same user trained in another agent. It has `id`, `version`, `slots`, `layers`, `examples` and, if the user agrees, `contacts`. It starts as a version under test. The first 20 answers, 3 approvals per type, the 10-action trial and the limits of this agent all still apply. Contacts are used only when they are given.
+`importModel(user, model)` brings in a model that the same user trained in another agent. It has `id`, `version`, `slots`, `layers`, `examples` and, if the user agrees, `contacts`. It starts as a version under test. Its answers count toward the first 20 answers and the 3 approvals per type, but at least 6 answers and 1 approval per type must come from this agent. The trial and the limits of this agent still apply. Contacts are used only when they are given.
 
 `exportAnswers(user)` returns only the answers given in this agent.
 

@@ -62,7 +62,7 @@ test("after learning: small runs, large asks", async (t) => {
   assert.equal(S.ran, 1);
 });
 
-test("an amount above the approved ones always asks, the same amount does not", async (t) => {
+test("an amount above the approved ones asks until it has two approvals, the same amount does not", async (t) => {
   const { S, run } = await trained(t);
   S.answer = true;
   await run({ ...small, amountUsd: 40 });
@@ -70,7 +70,9 @@ test("an amount above the approved ones always asks, the same amount does not", 
   await run({ ...small, amountUsd: 41 });
   assert.deepEqual(S.asks, ["above-approved"]);
   await run({ ...small, amountUsd: 41 });
-  assert.ok(!S.asks.slice(1).includes("above-approved"));
+  assert.deepEqual(S.asks, ["above-approved", "above-approved"]);
+  await run({ ...small, amountUsd: 41 });
+  assert.ok(!S.asks.slice(2).includes("above-approved"));
   for (const v of [194, 200, 280, 291, 1234, 4999]) {
     const m = new Map(), w = createWiyren({ storage: m, random: () => 0.5, now: () => noon }), why = [], go = w.wrap(async () => 1, { user: "u", limits: { maxUsd: 1e4, maxAutoUsdPerDay: 1e9 }, timeZone: "UTC", ask: async (_, i) => {
       why.push(i.reason);
@@ -119,9 +121,10 @@ test("declining one type: other types still run, that type always asks", async (
   assert.equal(S.ran.swap, 0);
 });
 
-test("similar to a declined action: asks even when the model is confident", async (t) => {
+test("similar to declined actions: asks even when the model is confident", async (t) => {
   const { dir, S, opt } = await trained(t), f = fileOf(dir, "ann"), s = JSON.parse(fs.readFileSync(f)), e = s.examples.findLast((e2) => e2.y === 1 && !e2.x[1]);
-  s.examples.push({ ...e, y: 0 });
+  const approvals = s.examples.filter((v) => v.y).length;
+  for (let i = 0; i <= approvals / 6; i++) s.examples.push({ ...e, y: 0 });
   fs.writeFileSync(f, JSON.stringify(s));
   const usd = 5 * 1e3 ** e.x[0], w = createWiyren({ dir, now: () => S.now, random: () => 0.5 });
   await w.wrap(async () => 1, opt)({ ...small, amountUsd: usd });

@@ -6,7 +6,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 
 // Fixed rules. The model cannot change any of these.
-const RULES = Object.freeze({ firstAnswers: 20, confidence: 0.95, spotCheck: 0.05, trial: 10, typeApprovals: 3, types: 6, similar: 3, aboveApproved: 1, seesUsd: 5e3, seesFeeUsd: 12, seesSlippagePct: 5, keep: 400 });
+const RULES = Object.freeze({ firstAnswers: 20, confidence: 0.95, spotCheck: 0.05, trial: 10, typeApprovals: 3, types: 6, similar: 3, sameRiskApprovals: 2, answersHere: 6, earlyTrial: 6, clearApprovals: 3, clearPerDecline: 6, seesUsd: 5e3, seesFeeUsd: 12, seesSlippagePct: 5, keep: 400 });
 
 class Declined extends Error {
   constructor(action) {
@@ -177,14 +177,38 @@ function createWiyren({ dir, storage = files(dir), now = () => new Date(), rando
   // Ask when one of the most similar past actions of the same type was declined. The newest answers count first
   const nearNo = (s, g) => [...s.shared, ...s.examples].filter((e) => e.t === g.type).reverse().map((e) => [e.x.reduce((d, v, i) => d + Math.abs(v - g.x[i]), 0), e.y]).sort((a, b) => a[0] - b[0]).slice(0, RULES.similar).some((e) => !e[1]);
 
-  // The largest amount this owner approved for this type, here or while teaching. Automatic actions do not raise it.
+  // Imported answers, without approvals that this agent already has itself. An approval that comes back with a model counts once
+  const mark = (e) => e.t + "|" + e.x.slice(0, 8);
+  const brought = (s) => {
+    const mine = new Map();
+    for (const e of s.examples) if (e.y) mine.set(mark(e), (mine.get(mark(e)) || 0) + 1);
+    return s.shared.filter((e) => {
+      const k = mark(e), n = e.y && mine.get(k);
+      if (n) mine.set(k, n - 1);
+      return !n;
+    });
+  };
+
+  // Approved actions of this type that were at least as large and as unfamiliar: address, app and token age. Automatic actions do not count.
   // Stored amounts are rounded by up to 0.035%, so the same amount again is not treated as higher
-  const top = (s, type) => [...s.shared, ...s.examples].reduce((m, e) => e.y && e.t === type && !e.x[4] ? Math.max(m, 5 * 1e3 ** e.x[0]) : m, 0);
+  const sameRisk = (all, g) => all.filter((e) => e.y && e.t === g.type && !e.x[4] && g.usd <= 5 * 1e3 ** e.x[0] * 1.0004 && [1, 2, 3].every((i) => g.x[i] <= e.x[i] + 5e-4)).length;
+
+  // True when enough approved actions were as risky or riskier in every input, and almost no declined action was as safe or safer
+  const SLACK = [5e-4, 0, 0, 5e-4, 0, 0.05, 0.12, 0], covers = (a, b) => b.x.slice(0, 8).every((v, i) => v <= a.x[i] + SLACK[i]);
+
+  // Never for a new address, a new app or a token younger than about 18 days: first payments to people the owner knows would open it for strangers
+  const clear = (all, g) => {
+    if (g.x[1] || g.x[2] || g.x[3] >= 0.5) return false;
+    let yes = 0, no = 0;
+    for (const e of all) if (e.t === g.type) e.y ? yes += covers(e, g) : no += covers(g, e);
+    return yes >= RULES.clearApprovals && no * RULES.clearPerDecline <= yes;
+  };
   function judge(s, action, limits, when, timeZone) {
-    const { x, unlimited } = inspect(s, action, when, timeZone), usd = action.amountUsd || 0, type = typeof action.type === "string" && action.type ? action.type : null, T = type && own(s.types, type) ? s.types[type] : null;
+    const { x, unlimited } = inspect(s, action, when, timeZone), usd = action.amountUsd || 0, type = typeof action.type === "string" && action.type ? action.type : null, T = type && own(s.types, type) ? s.types[type] : null, taught = brought(s), all = [...taught, ...s.examples];
     const guess = (b) => b ? pGo(b, x) : null, p = guess(s.current), day = when.toISOString().slice(0, 10), spent = s.spent.day === day ? s.spent.usd : 0;
-    const g = { x, type, p, sure: p !== null && p >= RULES.confidence, by: s.current?.id ?? null, q: guess(s.challenger), cid: s.challenger?.id ?? null, o: guess(s.previous), pid: s.previous?.id ?? null, day, usd };
-    g.reason = s.paused ? "paused" : unlimited ? "unlimited" : usd >= limits.maxUsd ? "over-limit" : usd > RULES.seesUsd || (action.feeUsd || 0) > RULES.seesFeeUsd || (action.slippagePct || 0) > RULES.seesSlippagePct ? "out-of-range" : !T || T.yes < RULES.typeApprovals || !s.slots.includes(type) ? "new-type" : s.answers < RULES.firstAnswers || !s.current ? "learning" : usd > top(s, type) * RULES.aboveApproved * 1.0004 ? "above-approved" : !g.sure ? "unsure" : T.hold > 0 ? "rechecking" : nearNo(s, g) ? "declined-similar" : spent + usd > limits.maxAutoUsdPerDay ? "daily-limit" : random() < RULES.spotCheck ? "spot-check" : null;
+    const g = { x, type, p, sure: p !== null && p >= RULES.confidence, by: s.current?.id ?? null, usd, q: guess(s.challenger), cid: s.challenger?.id ?? null, o: guess(s.previous), pid: s.previous?.id ?? null, day };
+    const safe = clear(all, g);
+    g.reason = s.paused ? "paused" : unlimited ? "unlimited" : usd >= limits.maxUsd ? "over-limit" : usd > RULES.seesUsd || (action.feeUsd || 0) > RULES.seesFeeUsd || (action.slippagePct || 0) > RULES.seesSlippagePct ? "out-of-range" : !T || T.yes < 1 || T.yes + taught.filter((e) => e.y && e.t === type).length < RULES.typeApprovals || !s.slots.includes(type) ? "new-type" : s.answers < RULES.answersHere || s.answers + taught.length < RULES.firstAnswers || !s.current ? "learning" : sameRisk(all, g) < RULES.sameRiskApprovals ? "above-approved" : !g.sure && !(p >= 0.5 && safe) ? "unsure" : T.hold > 0 ? "rechecking" : nearNo(s, g) && !safe ? "declined-similar" : spent + usd > limits.maxAutoUsdPerDay ? "daily-limit" : random() < RULES.spotCheck ? "spot-check" : null;
     return g;
   }
   const right = (p, go) => p > 0.5 === go;
@@ -202,12 +226,12 @@ function createWiyren({ dir, storage = files(dir), now = () => new Date(), rando
     s.examples.push({ x, y: go ? 1 : 0, t: g.type });
     if (s.examples.length > RULES.keep) s.examples.shift();
 
-    // Trust per type: a confident mistake turns automatic mode off for that type until 5 correct answers in a row
+    // Trust per type: a mistake that would have run turns automatic mode off for that type until 5 correct answers in a row
     if (g.type) {
       if (!own(s.types, g.type)) s.types[g.type] = { yes: 0, no: 0, hold: 0 };
       const T = s.types[g.type];
       go ? T.yes++ : T.no++;
-      if (g.sure && g.by === s.current?.id && !go) T.hold = 5;
+      if (!go && g.by === s.current?.id && (g.reason === "spot-check" || g.reason === "daily-limit")) T.hold = 5;
       else if (T.hold > 0 && g.p !== null) T.hold = right(g.p, go) ? T.hold - 1 : 5;
     }
 
@@ -221,8 +245,10 @@ function createWiyren({ dir, storage = files(dir), now = () => new Date(), rando
       c.n++;
       c.hits += right(g.q, go);
       if (g.p !== null && g.by === s.current?.id) c.old += right(g.p, go);
-      if (c.n >= RULES.trial) {
-        const win = s.current ? c.hits >= c.old + 1 : c.hits >= 8;
+
+      // A first version may pass early, when every answer so far was correct
+      if (c.n >= RULES.trial || !s.current && c.n >= RULES.earlyTrial && c.hits === c.n) {
+        const win = s.current ? c.hits >= c.old + 1 : c.hits >= Math.min(8, c.n);
         s.log.push({ id: c.id, hits: c.hits, old: s.current ? c.old : null, result: win ? "promoted" : "rejected" });
         if (s.imported?.testing === c.id) s.imported = { ...s.imported, testing: null, result: win ? "passed" : "failed" };
         s.challenger = null;
@@ -360,8 +386,8 @@ function createWiyren({ dir, storage = files(dir), now = () => new Date(), rando
       return { version: s.current?.id ?? null, paused: s.paused, answers: s.answers, testing: s.challenger?.id ?? null, trial: s.challenger && { answers: s.challenger.n, correct: s.challenger.hits, of: RULES.trial }, imported: s.imported && { version: s.imported.version, result: s.imported.result ?? (s.challenger && s.challenger.id === s.imported.testing ? "testing" : "stopped") }, ...s.stats, log: structuredClone(s.log) };
     }),
 
-    // Bring in a model this owner trained elsewhere. It starts as a version under test: the first 20 answers, the approvals per type,
-    // the 10-action trial and the limits of this agent all still apply. Contacts are used only when they are given.
+    // Bring in a model this owner trained elsewhere. It starts as a version under test: its answers count toward the first 20 and the approvals
+    // per type, but at least 6 answers and 1 approval per type must come from this agent. The trial and the limits of this agent still apply. Contacts are used only when they are given.
     importModel: (user, model) => {
       const m = checkModel(model);
       return change(id(user), (s) => {

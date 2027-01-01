@@ -13,12 +13,12 @@ async function trained() {
   return { id: 'model-1', version: 1, slots: ['send'], layers, examples, contacts };
 }
 
-test('an imported model is under test, and the first 20 answers still ask', async () => {
+test('an imported model is under test, and at least 6 answers come from this agent', async () => {
   const { wiyren } = agent(); let asked = 0; assert.equal(await wiyren.importModel('ann', await trained()), true);
   assert.deepEqual((await wiyren.status('ann')).imported, { version: 1, result: 'testing' });
   const run = wiyren.wrap(async () => 1, { user: 'ann', limits, timeZone: 'UTC', onDecline: () => 0, ask: async a => { asked++; return a.amountUsd < 200; } });
-  for (let i = 0; i < 20; i++) { await run({ type: 'send', to: 'maya', amountUsd: i % 2 ? 20 : 400, feeUsd: 0.01 }); await wiyren.idle(); }
-  assert.equal(asked, 20); assert.equal((await wiyren.status('ann')).imported.result, 'passed');
+  for (let i = 0; i < 20; i++) { await run({ type: 'send', to: 'maya', amountUsd: i % 2 ? 20 : 400, feeUsd: 0.01 }); await wiyren.idle(); if (i === 4) assert.equal(asked, 5); }
+  assert.ok(asked >= 6 && asked < 20, 'asked ' + asked); assert.equal((await wiyren.status('ann')).imported.result, 'passed');
 });
 
 test('contacts are known only when they are given, and limits are never imported', async () => {
