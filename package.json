@@ -2,7 +2,7 @@
   "name": "wiyren",
   "version": "0.1.0",
   "private": true,
-  "description": "The decision layer for onchain agents. A personalized model that determines when an agent can act and when it requires confirmation.",
+  "description": "Adaptive approval engine for onchain agents. A personalized model that determines when an agent can act and when it requires confirmation.",
   "type": "module",
   "exports": "./src/index.mjs",
   "files": [

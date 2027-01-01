@@ -1,8 +1,8 @@
 # WIYREN SDK
 
-The decision layer for onchain agents.
+Adaptive approval engine for onchain agents. Open-source SDK with a personalized model for each user.
 
-A personalized neural model for your onchain agent. It learns what the user approves, then determines when the agent can act and when it requires confirmation.
+WIYREN learns from the swaps and transfers each user approves or declines, then determines when the agent can act and when it requires confirmation.
 
 > **Experimental.** The code has not been audited and must not be used to control real funds. WIYREN determines only when to ask. It does not detect scams or protect funds.
 
@@ -58,7 +58,7 @@ These rules are fixed. The model cannot change them.
 - `amountUsd` at or above `limits.maxUsd`
 - An amount above the largest one the user has approved for that action type
 - When the automatic total of the UTC day would pass `limits.maxAutoUsdPerDay`. Actions the user approves do not count
-- Unlimited approvals: `unlimited: true`, or an `amount` of `max`, `unlimited` or 2^96 - 1 and above. Very large token amounts can therefore ask too
+- Unlimited token approvals: `unlimited: true`, or an `amount` of `max`, `unlimited` or 2^96 - 1 and above. Very large token amounts can therefore ask too
 - Over 5,000 USD, a fee over 12 USD or slippage over 5%, because the model cannot tell larger values apart
 - Any error, missing amount or unreadable model file
 - Whenever the model is less than 95% sure, plus a random 5% of the actions it is sure about
