@@ -8,7 +8,7 @@ WIYREN learns from the swaps and transfers each user approves or declines, then 
 
 ## Start
 
-Needs Node 18 or newer. There are no dependencies, and the SDK makes no network requests. It is not on npm.
+Needs Node 18 or newer. There are no dependencies, and the core makes no network requests. Only `wiyren/saved`, which is optional, contacts storage.wiyren.com. It is not on npm.
 
 ```sh
 git clone https://github.com/wiyren/sdk.git
@@ -96,6 +96,36 @@ A newer version is tested again while the current one stays in use. An older ver
 ## Data
 
 Answers and approved addresses stay in `./wiyren-data` on your machine, one file per user. Nothing is sent to WIYREN. Run one process per folder, or pass your own `storage` with `get`, `set` and `delete`, and handle each user in one process at a time.
+
+## Use a model saved on wiyren.com
+
+Needs Node 20 or newer. Save a model in [the app](https://wiyren.com/app), open **Your agent**, and create a key for the agent.
+
+```js
+import { createWiyren } from 'wiyren';
+import { useSavedModel } from 'wiyren/saved';
+
+const wiyren = createWiyren();
+const { state } = await useSavedModel(wiyren, { user: 'owner', key: process.env.WIYREN_KEY });
+```
+
+`state` is `updated`, `current`, `removed` or `unreachable`. In every case the agent continues with what it already has. The storage holds locked files only, and the key opens the file on your machine. The app teaches the action types `send`, `buy` and `sell`, so use the same names. The agent's own answers are not sent back.
+
+### An agent that other people use
+
+Create a project in the app under **Building for others**. The developer key alone opens nothing. Each user allows access to their own model.
+
+```js
+import { askForModel, useSavedModel } from 'wiyren/saved';
+
+const request = await askForModel({ projectKey: process.env.WIYREN_PROJECT_KEY });
+showToUser(request.link, request.code);
+
+const answer = await request.wait();
+if (answer.state === 'allowed') await useSavedModel(wiyren, { user: 'user-123', key: answer.agentKey });
+```
+
+The user compares the code in your agent with the code in the app. Keep every key on your server.
 
 ## Security
 

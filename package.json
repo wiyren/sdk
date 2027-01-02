@@ -4,12 +4,15 @@
   "private": true,
   "description": "Adaptive approval engine for onchain agents. A personalized model that determines when an agent can act and when it requires confirmation.",
   "type": "module",
-  "exports": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./saved": "./src/saved.mjs"
+  },
   "files": [
     "src"
   ],
   "scripts": {
-    "test": "node --test test/wiyren.test.mjs test/import.test.mjs test/rules.test.mjs",
+    "test": "node --test test/wiyren.test.mjs test/import.test.mjs test/rules.test.mjs test/lock.test.mjs test/saved.test.mjs",
     "example": "node examples/simulated-agent.mjs"
   },
   "engines": {
